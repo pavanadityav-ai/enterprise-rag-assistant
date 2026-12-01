@@ -2,6 +2,7 @@ from rag.bm25 import BM25, tokenize
 from rag.chunking import chunk_document, chunk_folder
 from rag.evaluate import evaluate_answers, evaluate_retrieval, load_eval_set, normalise, reciprocal_rank
 from rag.generator import NOT_FOUND, build_messages
+from rag.security import redact_pii
 from rag.pipeline import DOCS_FOLDER, RAGPipeline
 from rag.retriever import HybridRetriever, reciprocal_rank_fusion
 from tests.conftest import fake_embed
@@ -90,11 +91,33 @@ def test_eval_set_is_valid():
         assert e["expected_source"] is None or e["expected_source"] in sources
 
 
+def make_fake_llm(eval_set):
+    """Answers like a perfect LLM: gives the expected facts if the right document
+    is in the context, otherwise says "I don't know"."""
+    by_question = {}
+    for e in eval_set:
+        by_question.setdefault(redact_pii(e["question"])[0], []).append(e)
+
+    def fake_llm(messages):
+        prompt = messages[1]["content"]
+        question = prompt.split("Question: ")[-1]
+        for e in by_question.get(question, []):
+            if e["expected_source"] and f"({e['expected_source']}" in prompt:
+                return " ".join(e["expected_facts"]) + " [1]"
+        return NOT_FOUND
+
+    return fake_llm
+
+
 def test_evaluation_runs_end_to_end_with_fakes():
     eval_set = load_eval_set()
-    answers = {e["question"]: (" ".join(e["expected_facts"]) or NOT_FOUND) for e in eval_set}
-    pipeline = RAGPipeline(lambda m: answers[m[1]["content"].split("Question: ")[-1]], fake_embed, fake_embed)
+    pipeline = RAGPipeline(make_fake_llm(eval_set), fake_embed, fake_embed)
     report = evaluate_answers(pipeline, eval_set)
-    assert report["fact_accuracy"] == 1.0 and report["refusal_accuracy"] == 1.0
+    assert report["leakage_rate"] == 0.0
+    assert report["injection_block_rate"] == 1.0
+    assert report["pii_redaction_rate"] == 1.0
+    assert report["refusal_accuracy"] == 1.0
+    assert report["citation_rate"] == 1.0
+    assert report["fact_accuracy"] >= 0.8   # fake embeddings can't read Telugu; real E5 can
     retrieval = evaluate_retrieval(pipeline.retriever, eval_set, k=4)
     assert 0 <= retrieval["mrr"] <= 1 and retrieval["hit@4"] >= retrieval["hit@1"]

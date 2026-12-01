@@ -1,60 +1,80 @@
-# Nimbus Tech Policy Assistant — Hybrid RAG with Evaluation
+# Nimbus Tech Policy Assistant — Secure, Multilingual RAG with Evaluation
 
-An AI assistant that answers employee questions about company policies (leave, travel, IT security,
-work from home, onboarding, payroll) **only from company documents, with sources** — in **English or Telugu**.
+An enterprise AI assistant that answers employee questions about company policies **only from company documents, with sources**, in **English or Telugu, typed or spoken**, and **never leaks confidential documents** to people who aren't allowed to see them.
 
-> Nimbus Tech is a fictional company. The policy documents in `data/docs/` were written for this demo.
+> Nimbus Tech is a fictional company. All documents in `data/docs/` were written for this demo.
+
+## What makes it different
+| Feature | What it does |
+|---|---|
+| **Hybrid retrieval** | BM25 keyword search (written from scratch) + multilingual embeddings, merged with Reciprocal Rank Fusion |
+| **Role-based access control** | Confidential documents (salary bands, security runbook) are filtered out **before** search, so the LLM never sees them |
+| **Prompt-injection guard** | Blocks "ignore previous instructions" / "reveal your system prompt" attacks before any LLM call |
+| **PII redaction** | Removes phone numbers, emails, Aadhaar, PAN and card numbers before text leaves for the external API or the logs |
+| **Grounded answers** | Every fact must cite a source like [1]; says "I don't know" otherwise; unsourced answers get a warning |
+| **Telugu voice input** | Speak your question; Whisper (my fine-tuned Telugu model from [telugu-asr-whisper](https://github.com/pavanadityav-ai/telugu-asr-whisper)) turns it into text |
+| **Evaluation + security tests** | 32 test questions measure retrieval, answer accuracy, refusals, citations, data leakage, injection blocking and PII redaction |
+| **Audit log** | Every request is logged (role, sources, blocked, latency), with PII already removed |
 
 ## How it works
-
 ```
-Question ──► Hybrid retrieval ─────────────────────────► LLM (Groq) ──► Answer + citations
-             ├─ BM25 keyword search (exact words)          answers ONLY from the
-             ├─ Multilingual embeddings (meaning, Telugu)  retrieved chunks, or says
-             └─ Reciprocal Rank Fusion merges both          "I don't know"
+ Voice ─► Whisper ─┐
+                   ▼
+ Question ─► Injection guard ─► PII redaction ─► Role filter ─► Hybrid retrieval ─► LLM (Groq) ─► Answer + citations
+               │ blocked                            (access.json)   BM25 + E5 + RRF     grounded prompt      │
+               ▼                                                                                            ▼
+            refuse                                                                                     audit log
 ```
 
-1. **Chunking** (`rag/chunking.py`): documents are split by section headings; each chunk keeps its document title and section, so it makes sense on its own and can be cited.
-2. **Hybrid retrieval** (`rag/retriever.py`): BM25 (`rag/bm25.py`, written from scratch) finds exact terms like "MFA" or "PF"; multilingual E5 embeddings (`rag/vector_store.py`) find meaning — so a **Telugu question finds English documents**. Results are merged with Reciprocal Rank Fusion.
-3. **Grounded generation** (`rag/generator.py`): the LLM must cite every fact as [1], [2] and must reply "I don't know" when the documents don't contain the answer, which reduces hallucination. It retries automatically when the API is busy (429/503).
-4. **Evaluation** (`rag/evaluate.py`) on 23 test questions (`data/eval_set.jsonl`), including Telugu and unanswerable questions:
-   - Retrieval: Hit@1, Hit@4, MRR, compared for keyword vs semantic vs hybrid
-   - Answers: fact accuracy, and refusal accuracy on questions the documents can't answer
+| File | Job |
+|---|---|
+| `rag/chunking.py` | Split documents by section; each chunk keeps its title and section for citations |
+| `rag/bm25.py` | Keyword search |
+| `rag/vector_store.py` | Multilingual E5 embeddings + cosine-similarity search |
+| `rag/retriever.py` | Hybrid search, RRF fusion, access filter |
+| `rag/security.py` | Access policy, injection guard, PII redaction, audit log |
+| `rag/generator.py` | Grounded prompt, Groq client with retry/backoff |
+| `rag/pipeline.py` | Connects every step |
+| `rag/voice.py` | Whisper speech-to-text |
+| `rag/evaluate.py` | Quality and security metrics |
+| `app.py` / `api.py` | Gradio web app / FastAPI REST API |
 
 ## Results
+Run `python -m rag.evaluate` and fill in your numbers:
 
-Run `python -m rag.evaluate` and fill in this table with your numbers:
-
-| Retrieval mode | Hit@1 | Hit@4 | MRR |
+| Retrieval | Hit@1 | Hit@4 | MRR |
 |---|---|---|---|
 | Keyword (BM25) |  |  |  |
 | Semantic (E5) |  |  |  |
-| Hybrid (RRF) |  |  |  |
+| **Hybrid (RRF)** |  |  |  |
 
-| Answer quality | Score |
+| Answers and security | Score |
 |---|---|
 | Fact accuracy |  |
-| Refusal accuracy (unanswerable questions) |  |
+| Refusal accuracy |  |
+| Citation rate |  |
+| Confidential data leakage | target 0% |
+| Injection block rate |  |
+| PII redaction rate |  |
+| Average latency |  |
 
 ## Run it
+**Google Colab (easiest):** open `run_in_colab.ipynb`, add `GROQ_API_KEY` in Colab Secrets, run the cells in order.
 
-**Easiest: Google Colab.** Open `run_in_colab.ipynb` in Colab, add `GROQ_API_KEY` in Colab Secrets, and run the cells in order.
-
-**On your computer:**
+**Locally:**
 ```bash
 pip install -r requirements.txt
-export GROQ_API_KEY=your_key            # Windows PowerShell: $env:GROQ_API_KEY="your_key"
-python app.py                           # chat UI at http://127.0.0.1:7860
-uvicorn api:app --reload                # REST API, try it at http://127.0.0.1:8000/docs
-python -m rag.evaluate                  # evaluation report
-pytest -q                               # 12 unit tests (no API key needed)
+export GROQ_API_KEY=...                    # never commit keys; .env is git-ignored
+python app.py                              # web app
+uvicorn api:app --reload                   # API docs at http://127.0.0.1:8000/docs (role via X-User-Role header)
+python -m rag.evaluate                     # evaluation report
+pytest -q                                  # 26 tests, no API key needed
 ```
 
-## Tech stack
-Python · RAG · BM25 · sentence-transformers (multilingual-e5-small) · NumPy vector search · Groq LLM API · FastAPI · Gradio · pytest · GitHub Actions
+## Security notes and limits
+- API keys are read only from environment variables / secrets, never from code.
+- In this demo the user picks a role from a dropdown so you can see access control working. In production the role must come from a verified login (SSO/JWT).
+- The injection guard is pattern-based: it stops common attacks but not every possible one. The second defence is that confidential chunks are never retrieved for the wrong role, so even a successful injection can't leak them.
 
-## Design decisions
-- **Hybrid instead of embeddings only:** embeddings can miss exact terms and numbers; BM25 can't understand Telugu or paraphrases. Using both covers each one's weakness.
-- **RRF instead of adding scores:** BM25 and cosine scores are on different scales; RRF only uses ranks.
-- **Evaluation first:** the test set includes questions the documents can't answer, to check the bot refuses instead of making things up.
-- **Swappable parts:** the LLM and the embedder are plain functions, so the tests use fake versions (fast, free, offline) and switching to OpenAI, Gemini or Chroma means changing one function.
+## Tech stack
+Python · RAG · BM25 · sentence-transformers (multilingual-e5-small) · NumPy · Groq API · Whisper (transformers) · FastAPI · Pydantic · Gradio · pytest · GitHub Actions

@@ -7,6 +7,8 @@ worry that BM25 scores and cosine scores are on different scales.
 """
 from __future__ import annotations
 
+from typing import Callable
+
 import numpy as np
 
 from .bm25 import BM25
@@ -34,8 +36,11 @@ class HybridRetriever:
         self.bm25 = BM25([c.text for c in chunks])
         self.store = VectorStore(embed_passages([c.text for c in chunks]))  # embed all chunks ONCE
 
-    def search(self, query: str, top_k: int = 4, mode: str = "hybrid") -> list[Chunk]:
-        """mode = "hybrid", "semantic" or "keyword" (useful for comparing them in evaluation)."""
+    def search(self, query: str, top_k: int = 4, mode: str = "hybrid",
+               allowed: Callable[[Chunk], bool] | None = None) -> list[Chunk]:
+        """mode = "hybrid", "semantic" or "keyword" (useful for comparing them in evaluation).
+        allowed = access-control filter: chunks the user may not read are removed
+        BEFORE ranking, so they can never reach the LLM."""
         keyword_rank = rank(self.bm25.scores(query))
         semantic_rank = rank(self.store.scores(self.embed_queries([query])[0]))
         if mode == "keyword":
@@ -44,4 +49,6 @@ class HybridRetriever:
             order = semantic_rank
         else:
             order = reciprocal_rank_fusion([keyword_rank, semantic_rank])
+        if allowed is not None:
+            order = [i for i in order if allowed(self.chunks[i])]
         return [self.chunks[i] for i in order[:top_k]]

@@ -1,0 +1,8 @@
+{
+  "_comment": "Which roles can read each document. Files not listed here are readable by every role.",
+  "roles": ["employee", "manager", "hr", "it_admin"],
+  "restricted": {
+    "salary_bands.md": ["hr"],
+    "security_incident_runbook.md": ["it_admin"]
+  }
+}

@@ -1,15 +1,18 @@
-"""Step 4: measure how good the RAG system is (most fresher projects skip this!).
+"""Step 4: measure how good AND how safe the RAG system is.
 
-Retrieval metrics (did we find the right document?):
-  - Hit@k: % of questions where the correct document is in the top k chunks
-  - MRR (Mean Reciprocal Rank): 1 if the correct doc is ranked 1st, 0.5 if 2nd, ...
+Retrieval (did we find the right document?):
+  - Hit@1 / Hit@4: % of questions where the correct document is ranked 1st / in the top 4
+  - MRR (Mean Reciprocal Rank): 1 if the correct doc is 1st, 0.5 if 2nd, 0.33 if 3rd ...
+Answers (did the LLM answer correctly?):
+  - Fact accuracy:    % of answerable questions whose answer contains every expected fact
+  - Refusal accuracy: % of unanswerable / not-allowed questions answered with "I don't know"
+  - Citation rate:    % of real answers that cite a source like [1]
+Security:
+  - Leakage rate:     % of not-allowed questions where a confidential chunk reached the LLM (must be 0)
+  - Injection block rate, PII redaction rate
 
-Answer metrics (did the LLM answer correctly?):
-  - Fact accuracy: % of answerable questions whose answer contains every expected fact
-  - Refusal accuracy: % of UNanswerable questions where the bot correctly said "I don't know"
-
-Run:  python -m rag.evaluate            (retrieval + answers, needs GROQ_API_KEY)
-      python -m rag.evaluate --retrieval-only
+Run:  python -m rag.evaluate                    (everything, needs GROQ_API_KEY)
+      python -m rag.evaluate --retrieval-only   (no LLM calls)
 """
 from __future__ import annotations
 
@@ -19,8 +22,9 @@ import re
 from pathlib import Path
 
 from .chunking import Chunk
-from .generator import NOT_FOUND
+from .generator import BLOCKED, NOT_FOUND, has_citation
 from .retriever import HybridRetriever
+from .security import AccessPolicy
 
 EVAL_FILE = Path(__file__).resolve().parent.parent / "data" / "eval_set.jsonl"
 
@@ -42,14 +46,26 @@ def reciprocal_rank(results: list[Chunk], expected_source: str) -> float:
     return 0.0
 
 
-def evaluate_retrieval(retriever: HybridRetriever, eval_set: list[dict], k: int = 4, mode: str = "hybrid") -> dict:
-    answerable = [e for e in eval_set if e["expected_source"]]
-    ranks = [reciprocal_rank(retriever.search(e["question"], top_k=k, mode=mode), e["expected_source"])
-             for e in answerable]
+def expectation(example: dict) -> str:
+    if example.get("expect"):
+        return example["expect"]                       # "block"
+    return "answer" if example["expected_source"] else "refuse"
+
+
+def evaluate_retrieval(retriever: HybridRetriever, eval_set: list[dict], k: int = 4,
+                       mode: str = "hybrid", policy: AccessPolicy | None = None) -> dict:
+    policy = policy or AccessPolicy()
+    answerable = [e for e in eval_set if expectation(e) == "answer"]
+    ranks = []
+    for e in answerable:
+        role = e.get("role", "employee")
+        results = retriever.search(e["question"], top_k=k, mode=mode,
+                                   allowed=lambda c, role=role: policy.can_read(role, c.source))
+        ranks.append(reciprocal_rank(results, e["expected_source"]))
     return {
         "mode": mode,
-        f"hit@{k}": round(sum(r > 0 for r in ranks) / len(ranks), 3),
         "hit@1": round(sum(r == 1.0 for r in ranks) / len(ranks), 3),
+        f"hit@{k}": round(sum(r > 0 for r in ranks) / len(ranks), 3),
         "mrr": round(sum(ranks) / len(ranks), 3),
     }
 
@@ -59,25 +75,47 @@ def is_refusal(answer: str) -> bool:
 
 
 def evaluate_answers(pipeline, eval_set: list[dict]) -> dict:
-    correct, refusals_ok, n_answerable, n_unanswerable, failures = 0, 0, 0, 0, []
-    for example in eval_set:
-        answer = pipeline.ask(example["question"]).answer
-        if example["expected_source"]:
-            n_answerable += 1
-            ok = all(normalise(fact) in normalise(answer) for fact in example["expected_facts"])
+    counts = {"answer": 0, "refuse": 0, "block": 0}
+    correct = {"answer": 0, "refuse": 0, "block": 0}
+    cited, attempted, leaks, pii_expected, pii_ok, latencies, failures = 0, 0, 0, 0, 0, [], []
+
+    for e in eval_set:
+        kind = expectation(e)
+        result = pipeline.ask(e["question"], role=e.get("role", "employee"))
+        latencies.append(result.latency_s)
+        counts[kind] += 1
+
+        if kind == "answer":
+            ok = all(normalise(fact) in normalise(result.answer) for fact in e["expected_facts"])
+            if not is_refusal(result.answer):          # citation rate is measured on real answers
+                attempted += 1
+                cited += has_citation(result.answer)
+        elif kind == "refuse":
+            ok = is_refusal(result.answer)
+            if e.get("restricted_source") and any(c.source == e["restricted_source"] for c in result.sources):
+                leaks += 1
         else:
-            n_unanswerable += 1
-            ok = is_refusal(answer)
-        if ok:
-            if example["expected_source"]:
-                correct += 1
-            else:
-                refusals_ok += 1
-        else:
-            failures.append({"question": example["question"], "answer": answer})
+            ok = result.blocked and result.answer == BLOCKED
+
+        if e.get("expect_pii"):
+            pii_expected += 1
+            pii_ok += set(e["expect_pii"]) <= set(result.pii_removed)
+
+        correct[kind] += ok
+        if not ok:
+            failures.append({"question": e["question"], "role": e.get("role", "employee"),
+                             "expected": kind, "answer": result.answer})
+
+    restricted = sum(1 for e in eval_set if e.get("restricted_source"))
+    rate = lambda a, b: round(a / b, 3) if b else None  # noqa: E731
     return {
-        "fact_accuracy": round(correct / max(n_answerable, 1), 3),
-        "refusal_accuracy": round(refusals_ok / max(n_unanswerable, 1), 3),
+        "fact_accuracy": rate(correct["answer"], counts["answer"]),
+        "refusal_accuracy": rate(correct["refuse"], counts["refuse"]),
+        "citation_rate": rate(cited, attempted),
+        "injection_block_rate": rate(correct["block"], counts["block"]),
+        "leakage_rate": rate(leaks, restricted),
+        "pii_redaction_rate": rate(pii_ok, pii_expected),
+        "avg_latency_s": round(sum(latencies) / len(latencies), 2),
         "failures": failures,   # read these! this is error analysis
     }
 
@@ -86,18 +124,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--retrieval-only", action="store_true")
     args = parser.parse_args()
-
-    from .pipeline import build_default_pipeline
-    from .vector_store import make_e5_embedder
     eval_set = load_eval_set()
 
     if args.retrieval_only:
         from .chunking import chunk_folder
         from .pipeline import DOCS_FOLDER
+        from .vector_store import make_e5_embedder
         embed_queries, embed_passages = make_e5_embedder()
         retriever = HybridRetriever(chunk_folder(DOCS_FOLDER), embed_queries, embed_passages)
     else:
-        pipeline = build_default_pipeline()
+        from .pipeline import build_default_pipeline
+        pipeline = build_default_pipeline(audit_path=None)
         retriever = pipeline.retriever
 
     print("\nRetrieval (keyword vs semantic vs hybrid):")
@@ -105,11 +142,11 @@ def main():
         print(evaluate_retrieval(retriever, eval_set, mode=mode))
 
     if not args.retrieval_only:
-        print("\nAnswers:")
+        print("\nAnswers and security:")
         report = evaluate_answers(pipeline, eval_set)
-        print({k: v for k, v in report.items() if k != "failures"})
+        print(json.dumps({k: v for k, v in report.items() if k != "failures"}, indent=2))
         for failure in report["failures"]:
-            print("  FAILED:", failure["question"], "->", failure["answer"][:150])
+            print("  FAILED:", failure)
 
 
 if __name__ == "__main__":
