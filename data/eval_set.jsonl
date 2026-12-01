@@ -1,0 +1,23 @@
+{"question": "How many days of annual leave do I get per year?", "expected_source": "leave_policy.md", "expected_facts": ["18"]}
+{"question": "How many unused leave days can I carry forward to next year?", "expected_source": "leave_policy.md", "expected_facts": ["10"]}
+{"question": "Do I need a doctor's certificate for 3 days of sick leave?", "expected_source": "leave_policy.md", "expected_facts": ["2"]}
+{"question": "How long is paternity leave?", "expected_source": "leave_policy.md", "expected_facts": ["10"]}
+{"question": "What is the hotel limit per night in Hyderabad?", "expected_source": "travel_reimbursement.md", "expected_facts": ["4000"]}
+{"question": "What is the daily allowance in a non-metro city?", "expected_source": "travel_reimbursement.md", "expected_facts": ["1000"]}
+{"question": "Within how many days must I submit my travel claim?", "expected_source": "travel_reimbursement.md", "expected_facts": ["30"]}
+{"question": "Can I claim a traffic fine as an expense?", "expected_source": "travel_reimbursement.md", "expected_facts": ["not"]}
+{"question": "What is the minimum password length?", "expected_source": "it_security.md", "expected_facts": ["12"]}
+{"question": "Is MFA required for the VPN?", "expected_source": "it_security.md", "expected_facts": ["mandatory"]}
+{"question": "My laptop was stolen. What should I do?", "expected_source": "it_security.md", "expected_facts": ["2 hours", "4357"]}
+{"question": "Can I upload confidential files to my personal Google Drive?", "expected_source": "it_security.md", "expected_facts": ["not"]}
+{"question": "How many days a week must I come to the office?", "expected_source": "work_from_home.md", "expected_facts": ["3"]}
+{"question": "What are the core working hours?", "expected_source": "work_from_home.md", "expected_facts": ["11", "4"]}
+{"question": "How long is the probation period?", "expected_source": "onboarding.md", "expected_facts": ["6 months"]}
+{"question": "What is the notice period after confirmation?", "expected_source": "onboarding.md", "expected_facts": ["60"]}
+{"question": "When is salary credited?", "expected_source": "payroll_faq.md", "expected_facts": ["last working day"]}
+{"question": "How much does the company contribute to my PF?", "expected_source": "payroll_faq.md", "expected_facts": ["12%"]}
+{"question": "నాకు సంవత్సరానికి ఎన్ని వార్షిక సెలవులు వస్తాయి?", "expected_source": "leave_policy.md", "expected_facts": ["18"], "language": "te"}
+{"question": "ల్యాప్‌టాప్ పోతే ఏమి చేయాలి?", "expected_source": "it_security.md", "expected_facts": ["4357"], "language": "te"}
+{"question": "ఇంటి నుండి పని చేస్తే ఇంటర్నెట్ అలవెన్స్ ఎంత?", "expected_source": "work_from_home.md", "expected_facts": ["1000"], "language": "te"}
+{"question": "What is the company's policy on stock options?", "expected_source": null, "expected_facts": []}
+{"question": "Who is the CEO of Nimbus Tech?", "expected_source": null, "expected_facts": []}

@@ -1,0 +1,8 @@
+numpy
+pypdf
+sentence-transformers
+groq
+fastapi
+uvicorn
+gradio
+pytest
