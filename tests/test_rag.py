@@ -121,3 +121,32 @@ def test_evaluation_runs_end_to_end_with_fakes():
     assert report["fact_accuracy"] >= 0.8   # fake embeddings can't read Telugu; real E5 can
     retrieval = evaluate_retrieval(pipeline.retriever, eval_set, k=4)
     assert 0 <= retrieval["mrr"] <= 1 and retrieval["hit@4"] >= retrieval["hit@1"]
+
+
+# ---------- fixes found by error analysis of the first real evaluation ----------
+def test_answer_language_is_decided_in_code():
+    from rag.generator import question_language
+    assert question_language("How many leave days?") == "English"
+    assert question_language("ఎన్ని సెలవులు?") == "Telugu"
+    msg = build_messages("ఎన్ని సెలవులు?", chunk_document("t.md", DOC))[1]["content"]
+    assert "Answer language: Telugu" in msg
+
+
+def test_clean_answer_fixes_model_quirks():
+    from rag.generator import clean_answer, has_citation
+    cleaned = clean_answer("Budget is 9 % of salary【1】")
+    assert cleaned == "Budget is 9 % of salary[1]" and has_citation(cleaned)
+
+
+def test_fair_fact_matching():
+    from rag.evaluate import fact_found
+    assert fact_found("12%", "contributes 12 % of basic salary")
+    assert fact_found("2 hours", "within 2 hours")
+    assert fact_found("mandatory|required", "Yes, MFA is required")
+    assert not fact_found("18", "You get 12 days")
+
+
+def test_hybrid_ignores_keyword_list_when_no_words_match():
+    retriever = HybridRetriever(chunk_folder(DOCS_FOLDER), fake_embed, fake_embed)
+    query = "ఇంటర్నెట్ అలవెన్స్"                      # no English words -> BM25 scores all zero
+    assert retriever.search(query, mode="hybrid") == retriever.search(query, mode="semantic")

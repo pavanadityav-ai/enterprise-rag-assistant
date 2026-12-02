@@ -41,14 +41,19 @@ class HybridRetriever:
         """mode = "hybrid", "semantic" or "keyword" (useful for comparing them in evaluation).
         allowed = access-control filter: chunks the user may not read are removed
         BEFORE ranking, so they can never reach the LLM."""
-        keyword_rank = rank(self.bm25.scores(query))
+        keyword_scores = self.bm25.scores(query)
+        keyword_rank = rank(keyword_scores)
+        # Only chunks that share a word with the query are real keyword matches. Without this,
+        # a Telugu question (no English words in common) gave BM25 a random order that pulled
+        # hybrid results down. Error analysis found this bug.
+        keyword_matches = [i for i in keyword_rank if keyword_scores[i] > 0]
         semantic_rank = rank(self.store.scores(self.embed_queries([query])[0]))
         if mode == "keyword":
             order = keyword_rank
         elif mode == "semantic":
             order = semantic_rank
         else:
-            order = reciprocal_rank_fusion([keyword_rank, semantic_rank])
+            order = reciprocal_rank_fusion([keyword_matches, semantic_rank]) if keyword_matches else semantic_rank
         if allowed is not None:
             order = [i for i in order if allowed(self.chunks[i])]
         return [self.chunks[i] for i in order[:top_k]]

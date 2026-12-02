@@ -58,6 +58,17 @@ Run `python -m rag.evaluate` and fill in your numbers:
 | PII redaction rate |  |
 | Average latency |  |
 
+## Error analysis (first real run)
+The first evaluation scored 72% fact accuracy and a 54% citation rate. Reading every failure showed the
+system was better than the score, but also found 3 real bugs:
+
+| Problem found | Cause | Fix |
+|---|---|---|
+| English questions sometimes answered in Telugu | The LLM was left to guess the reply language | Code detects the language and tells the LLM ("Answer language: English") |
+| Hybrid search (96%) was worse than semantic search alone (100%) | For Telugu questions BM25 matched no words, so its random order pulled results down | Keyword results join the fusion only when they really match a word |
+| Correct answers marked "no citation" | The model wrote 【1】 instead of [1] | Citations are normalised before checking |
+| Correct answers marked wrong (e.g. "12 %" vs "12%", "required" vs "mandatory") | Test matching was too strict | Fairer matching that accepts listed synonyms |
+
 ## Run it
 **Google Colab (easiest):** open `run_in_colab.ipynb`, add `GROQ_API_KEY` in Colab Secrets, run the cells in order.
 
@@ -68,7 +79,7 @@ export GROQ_API_KEY=...                    # never commit keys; .env is git-igno
 python app.py                              # web app
 uvicorn api:app --reload                   # API docs at http://127.0.0.1:8000/docs (role via X-User-Role header)
 python -m rag.evaluate                     # evaluation report
-pytest -q                                  # 26 tests, no API key needed
+pytest -q                                  # 30 tests, no API key needed
 ```
 
 ## Security notes and limits

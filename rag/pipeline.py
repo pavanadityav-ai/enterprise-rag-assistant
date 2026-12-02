@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .chunking import Chunk, chunk_folder
-from .generator import BLOCKED, LLM, NOT_FOUND, build_messages, has_citation, make_groq_llm
+from .generator import BLOCKED, LLM, NOT_FOUND, build_messages, clean_answer, has_citation, make_groq_llm
 from .retriever import HybridRetriever
 from .security import AccessPolicy, AuditLog, is_prompt_injection, redact_pii
 from .vector_store import Embedder, make_e5_embedder
@@ -54,7 +54,7 @@ class RAGPipeline:
                 clean_question, top_k=self.top_k,
                 allowed=lambda chunk: self.policy.can_read(role, chunk.source),
             )
-            reply = self.llm(build_messages(clean_question, sources))
+            reply = clean_answer(self.llm(build_messages(clean_question, sources)))
             if NOT_FOUND not in reply and not has_citation(reply):
                 reply += UNVERIFIED_NOTE          # never present an unsourced answer as fact
             result = Answer(clean_question, reply, sources, role, pii_removed=pii)

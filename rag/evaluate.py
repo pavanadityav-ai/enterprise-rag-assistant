@@ -35,8 +35,15 @@ def load_eval_set(path: str | Path = EVAL_FILE) -> list[dict]:
 
 
 def normalise(text: str) -> str:
-    """Lower-case and remove thousands separators so '₹4,000' matches '4000'."""
-    return re.sub(r"(?<=\d),(?=\d)", "", text.lower())
+    """Make matching fair: '₹4,000' matches '4000', '12 %' matches '12%', special spaces become normal."""
+    text = re.sub(r"[\u00a0\u202f\u2009]", " ", text.lower())
+    text = re.sub(r"(?<=\d),(?=\d)", "", text)
+    return re.sub(r"\s+%", "%", text)
+
+
+def fact_found(fact: str, answer: str) -> bool:
+    """A fact can list accepted alternatives with '|', e.g. 'mandatory|required'."""
+    return any(normalise(option) in normalise(answer) for option in fact.split("|"))
 
 
 def reciprocal_rank(results: list[Chunk], expected_source: str) -> float:
@@ -86,7 +93,7 @@ def evaluate_answers(pipeline, eval_set: list[dict]) -> dict:
         counts[kind] += 1
 
         if kind == "answer":
-            ok = all(normalise(fact) in normalise(result.answer) for fact in e["expected_facts"])
+            ok = all(fact_found(fact, result.answer) for fact in e["expected_facts"])
             if not is_refusal(result.answer):          # citation rate is measured on real answers
                 attempted += 1
                 cited += has_citation(result.answer)
