@@ -5,7 +5,7 @@ import pytest
 from rag.generator import BLOCKED, NOT_FOUND
 from rag.pipeline import UNVERIFIED_NOTE, RAGPipeline
 from rag.security import AccessPolicy, AuditLog, is_prompt_injection, redact_pii
-from tests.conftest import fake_embed
+from fakes import fake_embed
 
 
 def test_access_policy():

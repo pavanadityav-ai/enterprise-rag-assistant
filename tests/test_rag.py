@@ -5,7 +5,7 @@ from rag.generator import NOT_FOUND, build_messages
 from rag.security import redact_pii
 from rag.pipeline import DOCS_FOLDER, RAGPipeline
 from rag.retriever import HybridRetriever, reciprocal_rank_fusion
-from tests.conftest import fake_embed
+from fakes import fake_embed
 
 DOC = "# Test Policy\n\n## Leave\nYou get 18 days.\n\n## Travel\nHotel limit is 4000."
 
