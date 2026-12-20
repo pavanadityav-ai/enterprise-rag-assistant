@@ -1,0 +1,32 @@
+{
+  "retrieval": [
+    {
+      "mode": "keyword",
+      "hit@1": 0.92,
+      "hit@4": 0.92,
+      "mrr": 0.92
+    },
+    {
+      "mode": "semantic",
+      "hit@1": 1.0,
+      "hit@4": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "mode": "hybrid",
+      "hit@1": 1.0,
+      "hit@4": 1.0,
+      "mrr": 1.0
+    }
+  ],
+  "answers": {
+    "fact_accuracy": 1.0,
+    "refusal_accuracy": 1.0,
+    "citation_rate": 1.0,
+    "injection_block_rate": 1.0,
+    "leakage_rate": 0.0,
+    "pii_redaction_rate": 1.0,
+    "avg_latency_s": 4.69,
+    "failures": []
+  }
+}
