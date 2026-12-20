@@ -40,7 +40,7 @@ An enterprise AI assistant that answers employee questions about company policie
 | `app.py` / `api.py` | Gradio web app / FastAPI REST API |
 
 ## Results
-Run `python -m rag.evaluate` and fill in your numbers:
+Scores come from a real run: the **evaluate** GitHub Action runs `python -m rag.evaluate --save results` with the live LLM and commits the scores to [`results/`](results/).
 
 | Retrieval | Hit@1 | Hit@4 | MRR |
 |---|---|---|---|
@@ -81,6 +81,10 @@ uvicorn api:app --reload                   # API docs at http://127.0.0.1:8000/d
 python -m rag.evaluate                     # evaluation report
 pytest -q                                  # 30 tests, no API key needed
 ```
+
+## Deploy (live demo)
+The app runs on a free Hugging Face Space. `deploy/deploy_space.py` creates the Space, saves the Groq key as a hidden secret and uploads the code; the **deploy to Hugging Face** GitHub Action runs it after every push to `main`.
+Setup once in GitHub > Settings > Secrets and variables > Actions: secrets `HF_TOKEN` and `GROQ_API_KEY`, variable `HF_SPACE` (for example `your-hf-name/nimbus-policy-assistant`).
 
 ## Security notes and limits
 - API keys are read only from environment variables / secrets, never from code.

@@ -1,0 +1,30 @@
+# Runs the full evaluation (32 questions, real LLM calls) on GitHub's computers and saves the scores
+# in results/. Start it from the Actions tab > evaluate > Run workflow. Needs the GROQ_API_KEY secret.
+name: evaluate
+on:
+  workflow_dispatch:
+permissions:
+  contents: write                    # lets the job commit results/ back to the repo
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m rag.evaluate --save results | tee results_log.txt
+        shell: bash                  # makes the step fail if the evaluation fails
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      - run: cat results/eval_results.md >> "$GITHUB_STEP_SUMMARY"
+      - run: mv results_log.txt results/eval_log.txt
+      - name: Commit the scores
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add results
+          git commit -m "Evaluation results from GitHub Actions" || echo "No changes"
+          git push

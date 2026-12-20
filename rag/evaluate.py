@@ -13,6 +13,7 @@ Security:
 
 Run:  python -m rag.evaluate                    (everything, needs GROQ_API_KEY)
       python -m rag.evaluate --retrieval-only   (no LLM calls)
+      python -m rag.evaluate --save results     (also writes results/eval_results.json + .md)
 """
 from __future__ import annotations
 
@@ -127,9 +128,29 @@ def evaluate_answers(pipeline, eval_set: list[dict]) -> dict:
     }
 
 
+def to_markdown(retrieval: list[dict], answers: dict | None) -> str:
+    """Turn the scores into the two tables used in the README."""
+    pct = lambda x: f"{x:.0%}"
+    lines = ["| Retrieval | Hit@1 | Hit@4 | MRR |", "|---|---|---|---|"]
+    names = {"keyword": "Keyword (BM25)", "semantic": "Semantic (E5)", "hybrid": "**Hybrid (RRF)**"}
+    for r in retrieval:
+        lines.append(f"| {names[r['mode']]} | {pct(r['hit@1'])} | {pct(r['hit@4'])} | {r['mrr']:.3f} |")
+    if answers:
+        lines += ["", "| Answers and security | Score |", "|---|---|",
+                  f"| Fact accuracy | {pct(answers['fact_accuracy'])} |",
+                  f"| Refusal accuracy | {pct(answers['refusal_accuracy'])} |",
+                  f"| Citation rate | {pct(answers['citation_rate'])} |",
+                  f"| Confidential data leakage | {pct(answers['leakage_rate'])} |",
+                  f"| Injection block rate | {pct(answers['injection_block_rate'])} |",
+                  f"| PII redaction rate | {pct(answers['pii_redaction_rate'])} |",
+                  f"| Average latency | {answers['avg_latency_s']} s |"]
+    return "\n".join(lines) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--retrieval-only", action="store_true")
+    parser.add_argument("--save", metavar="FOLDER", help="also save the scores as JSON and Markdown here")
     args = parser.parse_args()
     eval_set = load_eval_set()
 
@@ -145,15 +166,25 @@ def main():
         retriever = pipeline.retriever
 
     print("\nRetrieval (keyword vs semantic vs hybrid):")
-    for mode in ("keyword", "semantic", "hybrid"):
-        print(evaluate_retrieval(retriever, eval_set, mode=mode))
+    retrieval = [evaluate_retrieval(retriever, eval_set, mode=mode) for mode in ("keyword", "semantic", "hybrid")]
+    for row in retrieval:
+        print(row)
 
+    report = None
     if not args.retrieval_only:
         print("\nAnswers and security:")
         report = evaluate_answers(pipeline, eval_set)
         print(json.dumps({k: v for k, v in report.items() if k != "failures"}, indent=2))
         for failure in report["failures"]:
             print("  FAILED:", failure)
+
+    if args.save:
+        folder = Path(args.save)
+        folder.mkdir(parents=True, exist_ok=True)
+        data = {"retrieval": retrieval, "answers": report}
+        (folder / "eval_results.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        (folder / "eval_results.md").write_text(to_markdown(retrieval, report), encoding="utf-8")
+        print(f"\nSaved scores to {folder}/eval_results.json and .md")
 
 
 if __name__ == "__main__":

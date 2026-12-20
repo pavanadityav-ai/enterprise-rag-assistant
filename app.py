@@ -4,11 +4,15 @@ Run:  python app.py
 Note: in this demo you choose the role from a dropdown to see access control working.
 In a real company the role would come from the employee's login (SSO), not a dropdown.
 """
+import os
+
 import gradio as gr
 
 from rag.pipeline import build_default_pipeline
 
-pipeline = build_default_pipeline()
+# On Hugging Face Spaces the key comes from the Space's secret settings.
+# Without a key the page still opens and explains what is missing, instead of crashing.
+pipeline = build_default_pipeline() if os.environ.get("GROQ_API_KEY") else None
 _transcriber = None
 
 
@@ -25,6 +29,8 @@ def answer(question, audio_path, language, role):
         question = transcribe(audio_path, language)
     if not question or not question.strip():
         return "", "Please type or record a question."
+    if pipeline is None:
+        return question, "⚠️ The GROQ_API_KEY secret is not set, so the assistant cannot answer yet."
     result = pipeline.ask(question, role=role)
     notes = []
     if result.blocked:
