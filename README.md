@@ -44,19 +44,23 @@ Scores come from a real run: the **evaluate** GitHub Action runs `python -m rag.
 
 | Retrieval | Hit@1 | Hit@4 | MRR |
 |---|---|---|---|
-| Keyword (BM25) |  |  |  |
-| Semantic (E5) |  |  |  |
-| **Hybrid (RRF)** |  |  |  |
+| Keyword (BM25) | 92% | 92% | 0.920 |
+| Semantic (E5) | 100% | 100% | 1.000 |
+| **Hybrid (RRF)** | 100% | 100% | 1.000 |
 
 | Answers and security | Score |
 |---|---|
-| Fact accuracy |  |
-| Refusal accuracy |  |
-| Citation rate |  |
-| Confidential data leakage | target 0% |
-| Injection block rate |  |
-| PII redaction rate |  |
-| Average latency |  |
+| Fact accuracy | 100% |
+| Refusal accuracy | 100% |
+| Citation rate | 100% |
+| Confidential data leakage | 0% |
+| Injection block rate | 100% |
+| PII redaction rate | 100% |
+| Average latency | 4.69 s |
+
+32 test questions (English and Telugu), run on 20 Dec 2026 with `openai/gpt-oss-120b` on Groq. Full log: [`results/eval_log.txt`](results/eval_log.txt).
+
+**How to read this honestly:** the test set is small and I wrote it myself, so 100% means "no failures on these 32 questions", not "perfect". Hybrid search matched semantic search here (both 100%); its benefit is for exact terms such as policy codes, which this set barely tests. The next step is a larger test set with harder, paraphrased questions.
 
 ## Error analysis (first real run)
 The first evaluation scored 72% fact accuracy and a 54% citation rate. Reading every failure showed the
@@ -82,9 +86,12 @@ python -m rag.evaluate                     # evaluation report
 pytest -q                                  # 30 tests, no API key needed
 ```
 
-## Deploy (live demo)
-The app runs on a free Hugging Face Space. `deploy/deploy_space.py` creates the Space, saves the Groq key as a hidden secret and uploads the code; the **deploy to Hugging Face** GitHub Action runs it after every push to `main`.
-Setup once in GitHub > Settings > Secrets and variables > Actions: secrets `HF_TOKEN` and `GROQ_API_KEY`, variable `HF_SPACE` (for example `your-hf-name/nimbus-policy-assistant`).
+## Live demo
+Runs free on **Streamlit Community Cloud**: [`demo/streamlit_app.py`](demo/streamlit_app.py) with its own [`demo/requirements.txt`](demo/requirements.txt) (CPU-only PyTorch). The Groq key is stored as a Streamlit secret, never in the code. Voice input is in the local Gradio app only, because Whisper plus the embedding model would exceed the free server's memory.
+
+```bash
+streamlit run demo/streamlit_app.py     # run the same demo locally
+```
 
 ## Security notes and limits
 - API keys are read only from environment variables / secrets, never from code.

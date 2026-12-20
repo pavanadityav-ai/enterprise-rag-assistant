@@ -1,0 +1,9 @@
+# Used by Streamlit Community Cloud (it reads the requirements file next to the app first).
+# CPU-only PyTorch: the free server has no GPU, and this build is much smaller.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+numpy
+pypdf
+sentence-transformers
+groq
+streamlit
