@@ -1,5 +1,10 @@
 # Nimbus Tech Policy Assistant — Secure, Multilingual RAG with Evaluation
 
+[![Live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://nimbus-policy-assistant.streamlit.app)
+
+**▶ Live demo: [nimbus-policy-assistant.streamlit.app](https://nimbus-policy-assistant.streamlit.app)** (free server: if it was asleep, click *Yes, get this app back up* and wait about a minute)
+
+
 An enterprise AI assistant that answers employee questions about company policies **only from company documents, with sources**, in **English or Telugu, typed or spoken**, and **never leaks confidential documents** to people who aren't allowed to see them.
 
 > Nimbus Tech is a fictional company. All documents in `data/docs/` were written for this demo.
